@@ -218,6 +218,10 @@ Besides sing-box, this fork takes work from other forks and projects. Thank you 
   `oob` dial mode.
 - [PoriyaVali/mirage](https://github.com/PoriyaVali/mirage): the `mirage` finalmask (MIT).
 
+For extended features
+
+- Providers: [中文](./docs/configuration/provider/index.zh.md), [English](./docs/configuration/provider/index.md)
+
 ## License
 
 ```

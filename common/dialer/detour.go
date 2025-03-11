@@ -79,10 +79,8 @@ func (d *DetourDialer) check(dialer adapter.Outbound) (N.Dialer, error) {
 		return nil, E.New("missing default outbound")
 	}
 	if !d.defaultOutbound && !d.disableEmptyDirectCheck {
-		if directDialer, isDirect := dialer.(DirectDialer); isDirect {
-			if directDialer.IsEmpty() {
-				return nil, E.New("detour to an empty direct outbound makes no sense")
-			}
+		if direct, ok := dialer.(DirectDialer); ok && direct.IsEmpty() {
+			return nil, E.New("detour to an empty direct outbound makes no sense")
 		}
 	}
 	return dialer, nil

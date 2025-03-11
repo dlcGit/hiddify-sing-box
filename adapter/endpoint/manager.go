@@ -10,11 +10,17 @@ import (
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option" //H
 	E "github.com/sagernet/sing/common/exceptions"
+	"github.com/sagernet/sing/service"
 )
 
 var _ adapter.EndpointManager = (*Manager)(nil)
 
 type Manager struct {
+	mutation         sync.Mutex
+	lifecycle        *adapter.LifecycleGroup
+	stage            adapter.StartStage
+	referenceTracker adapter.DomainResolverReferenceTracker
+
 	registry      adapter.EndpointRegistry
 	access        sync.Mutex
 	scope         *adapter.Scope
@@ -35,17 +41,23 @@ func NewManager(registry adapter.EndpointRegistry) *Manager {
 }
 
 func (m *Manager) Start(stage adapter.StartStage, scope *adapter.Scope) error {
-	m.access.Lock()
-	defer m.access.Unlock()
+	m.mutation.Lock()
+	defer m.mutation.Unlock()
+	m.stage = stage
 	if stage == adapter.StartStateInitialize {
 		m.scope = scope
+		m.lifecycle = adapter.NewLifecycleGroup(scope)
+		m.referenceTracker = service.FromContext[adapter.DomainResolverReferenceTracker](scope.Context())
 	}
+	m.access.Lock()
+	endpoints := append([]adapter.Endpoint(nil), m.endpoints...)
+	m.access.Unlock()
 	if stage == adapter.StartStateStart {
 		return nil
 	}
-	for _, endpoint := range m.endpoints {
+	for _, endpoint := range endpoints {
 		name := "endpoint/" + endpoint.Type() + "[" + endpoint.Tag() + "]"
-		err := scope.Start(name, endpoint, stage)
+		err := m.lifecycle.Start(name, endpoint, stage)
 		if err != nil {
 			return err
 		}
@@ -57,13 +69,13 @@ func (m *Manager) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 }
 
 func (m *Manager) StartEndpoint(endpoint adapter.Endpoint) error {
-	return m.scope.Start("endpoint/"+endpoint.Type()+"["+endpoint.Tag()+"]", endpoint, adapter.StartStateStart)
+	return m.lifecycle.Start("endpoint/"+endpoint.Type()+"["+endpoint.Tag()+"]", endpoint, adapter.StartStateStart)
 }
 
 func (m *Manager) Endpoints() []adapter.Endpoint {
 	m.access.Lock()
 	defer m.access.Unlock()
-	return m.endpoints
+	return append([]adapter.Endpoint(nil), m.endpoints...)
 }
 
 func (m *Manager) Get(tag string) (adapter.Endpoint, bool) {
@@ -73,13 +85,15 @@ func (m *Manager) Get(tag string) (adapter.Endpoint, bool) {
 	return endpoint, found
 }
 
-// Remove removes and closes an endpoint; used by hot reload. //H
+// Remove removes and closes an endpoint; used by hot reload and providers. //H
 func (m *Manager) Remove(tag string) error {
+	m.mutation.Lock()
+	defer m.mutation.Unlock()
 	m.access.Lock()
 	endpoint, found := m.endpointByTag[tag]
 	if !found {
 		m.access.Unlock()
-		return os.ErrInvalid
+		return nil
 	}
 	delete(m.endpointByTag, tag)
 	delete(m.insecure, tag) //H
@@ -91,6 +105,12 @@ func (m *Manager) Remove(tag string) error {
 	m.endpoints = slices.Delete(slices.Clone(m.endpoints), index, index+1) // H: never change a slice already handed out
 	started := m.started
 	m.access.Unlock()
+	if m.referenceTracker != nil {
+		m.referenceTracker.RemoveDomainResolvers(tag, true)
+	}
+	if m.lifecycle != nil {
+		return m.lifecycle.Remove(endpoint)
+	}
 	if started {
 		return adapter.CloseLate(m.scope, endpoint)
 	}
@@ -137,6 +157,60 @@ func (m *Manager) Create(ctx context.Context, router adapter.Router, logger log.
 		err = adapter.CloseLate(m.scope, existsEndpoint)
 		if err != nil {
 			return E.Cause(err, "close endpoint/", existsEndpoint.Type(), "[", existsEndpoint.Tag(), "]")
+		}
+	}
+	return nil
+}
+
+func (m *Manager) Replace(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, endpointType string, options any) error {
+	m.mutation.Lock()
+	defer m.mutation.Unlock()
+	node, err := m.registry.Create(ctx, router, logger, tag, endpointType, options)
+	if err != nil {
+		return err
+	}
+	if m.lifecycle != nil {
+		for _, stage := range adapter.ListStartStages {
+			// Providers start after the outbound manager has started endpoints, even
+			// though the endpoint manager's own start stage runs later.
+			last := m.stage
+			if last < adapter.StartStateStart {
+				last = adapter.StartStateStart
+			}
+			if stage > last {
+				break
+			}
+			if err = m.lifecycle.Start("endpoint/"+node.Type()+"["+tag+"]", node, stage); err != nil {
+				return E.Errors(err, m.lifecycle.Remove(node))
+			}
+		}
+	}
+	m.access.Lock()
+	old := m.endpointByTag[tag]
+	m.endpoints = slices.Clone(m.endpoints)
+	if old == nil {
+		m.endpoints = append(m.endpoints, node)
+	} else {
+		for i, item := range m.endpoints {
+			if item == old {
+				m.endpoints[i] = node
+				break
+			}
+		}
+	}
+	m.endpointByTag[tag] = node
+	m.insecure[tag] = option.InsecureReason(options) //H
+	m.servers[tag] = option.ServerAddress(options)   //H
+	m.access.Unlock()
+	if m.referenceTracker == nil {
+		m.referenceTracker = service.FromContext[adapter.DomainResolverReferenceTracker](ctx)
+	}
+	if m.referenceTracker != nil {
+		m.referenceTracker.UpdateDomainResolvers(tag, true, options)
+	}
+	if old != nil && m.lifecycle != nil {
+		if closeErr := m.lifecycle.Remove(old); closeErr != nil {
+			logger.Error(closeErr, "close replaced endpoint ", tag)
 		}
 	}
 	return nil

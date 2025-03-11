@@ -3,6 +3,7 @@ _htest/
 *.log
 *.db
 /.idea/
+/.vscode/
 /vendor/
 /*.json
 /*.srs

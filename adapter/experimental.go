@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/sagernet/sing-box/common/hash"
 	"github.com/sagernet/sing-box/hiddify/ipinfo"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/observable"
@@ -103,9 +104,15 @@ type CacheFile interface {
 	SaveRuleSet(tag string, set *SavedBinary) error
 	LoadBinary(tag string) *SavedBinary
 	SaveBinary(tag string, set *SavedBinary) error
+	LoadExternalUI(tag string) *SavedBinary
+	SaveExternalUI(tag string, info *SavedBinary) error
+	LoadSubscription(tag string) *SavedBinary
+	SaveSubscription(tag string, sub *SavedBinary) error
 }
 
 type SavedBinary struct {
+	// Hash is stored only by the branch-private cache envelope.
+	Hash        hash.HashType
 	Content     []byte
 	LastUpdated time.Time
 	LastEtag    string
@@ -142,6 +149,7 @@ func (s *SavedBinary) MarshalBinary() ([]byte, error) {
 }
 
 func (s *SavedBinary) UnmarshalBinary(data []byte) error {
+	*s = SavedBinary{}
 	reader := bytes.NewReader(data)
 	var version uint8
 	err := binary.Read(reader, binary.BigEndian, &version)
