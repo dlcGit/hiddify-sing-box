@@ -93,10 +93,7 @@ func (l *Listener) ListenTCP() (net.Listener, error) {
 
 func (l *Listener) loopTCPIn() {
 	tcpListener := l.tcpListener
-	var (
-		metadata    adapter.InboundContext
-		acceptDelay time.Duration
-	)
+	var acceptDelay time.Duration
 	for {
 		conn, err := tcpListener.Accept()
 		if err != nil {

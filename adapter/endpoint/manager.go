@@ -2,7 +2,6 @@ package endpoint
 
 import (
 	"context"
-	"os"
 	"slices"
 	"sync"
 
