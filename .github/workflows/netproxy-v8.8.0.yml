@@ -178,7 +178,8 @@ jobs:
         run: |
           set -euo pipefail
           TAGS="${{ inputs.build_tags || env.DEFAULT_TAGS }}"
-          go test -tags "$TAGS" ./adapter/provider/... ./provider/... ./protocol/ebpf ./common/dialer ./daemon
+          LDFLAGS_SHARED="$(cat release/LDFLAGS)"
+          go test -tags "$TAGS" -ldflags "$LDFLAGS_SHARED" ./adapter/provider/... ./provider/... ./protocol/ebpf ./common/dialer ./daemon
 
       - name: Setup Android NDK r30 (30.0.16248370)
         run: |

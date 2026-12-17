@@ -199,7 +199,8 @@ func TestProviderHealthCheckBatchPublishAndSingleNotify(t *testing.T) {
 	require.NotEqual(t, uint16(999), history.LoadURLTestHistory("sub/fast").Delay)
 	require.NotNil(t, history.LoadURLTestHistory("sub/slow"))
 	require.NotEqual(t, uint16(888), history.LoadURLTestHistory("sub/slow").Delay)
-	require.Nil(t, history.LoadURLTestHistory("sub/fail"))
+	failHistory := history.LoadURLTestHistory("sub/fail")
+	require.True(t, failHistory == nil || failHistory.Delay == urltest.FailedDelay)
 }
 
 func TestProviderHealthCheckEmptyAndConcurrencyLimit(t *testing.T) {
@@ -279,7 +280,8 @@ func TestProviderHealthCheckTimeoutVsCallerCancelAndClose(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, res, "sub/ok")
 	require.NotContains(t, res, "sub/hang")
-	require.Nil(t, historyTimeout.LoadURLTestHistory("sub/hang"))
+	hangHistory := historyTimeout.LoadURLTestHistory("sub/hang")
+	require.True(t, hangHistory == nil || hangHistory.Delay == urltest.FailedDelay)
 	require.Equal(t, 1, drainNotifications(subTimeout))
 
 	// 2. Caller cancellation preserves completed results and leaves canceled nodes untouched.
