@@ -1,0 +1,217 @@
+name: Build Hiddify sing-box for NetProxy v8.8.0
+
+on:
+  push:
+    branches:
+      - netproxy-v8.8.0
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      build_tags:
+        description: "Go build tags"
+        required: false
+        default: "with_ebpf,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_grpc,with_awg,with_masque,with_sudoku,with_kcp,with_xdrive"
+
+jobs:
+  build:
+    name: Build Android arm64 (NetProxy v8.8.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DEFAULT_TAGS: "with_ebpf,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_grpc,with_awg,with_masque,with_sudoku,with_kcp,with_xdrive"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Sync go.sum
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          go mod tidy
+
+      - name: Build host sing-box & verify NetProxy v8.8.0 configs
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          TAGS="${{ inputs.build_tags || env.DEFAULT_TAGS }}"
+          LDFLAGS_SHARED="$(cat release/LDFLAGS)"
+          go build -v -trimpath -tags "$TAGS" \
+            -ldflags "-X 'github.com/sagernet/sing-box/constant.Version=1.15.0-beta.1-hiddify-netproxy' ${LDFLAGS_SHARED} -s -w -buildid=" \
+            -o sing-box-host ./cmd/sing-box
+          ./sing-box-host version
+
+          mkdir -p /tmp/netproxy-check/rules/remote/geoip /tmp/netproxy-check/rules/remote/geosite
+          cat <<'EOF' > /tmp/netproxy-check/local-provider.json
+          {
+            "outbounds": [
+              {
+                "type": "vless",
+                "tag": "demo-node",
+                "server": "example.com",
+                "server_port": 443,
+                "uuid": "00000000-0000-0000-0000-000000000000",
+                "tls": {
+                  "enabled": true,
+                  "server_name": "example.com",
+                  "fragment": true,
+                  "fragment_fallback_delay": "500ms"
+                }
+              }
+            ]
+          }
+          EOF
+
+          cat <<'EOF' > /tmp/netproxy-check/config-ebpf.json
+          {
+            "log": { "disabled": false, "level": "info", "output": "stderr", "timestamp": true },
+            "experimental": {
+              "clash_api": { "default_mode": "Rule", "external_controller": "127.0.0.1:9999", "secret": "singbox" }
+            },
+            "services": [
+              { "type": "api", "listen": "127.0.0.1", "listen_port": 9090, "secret": "singbox" }
+            ],
+            "http_clients": [
+              { "tag": "s-download", "detour": "Proxy" }
+            ],
+            "dns": {
+              "servers": [
+                { "tag": "dns-proxy", "type": "group", "servers": ["cloudflare"] },
+                { "tag": "dns-direct", "type": "group", "servers": ["ali"] },
+                { "tag": "cloudflare", "type": "https", "server": "1.1.1.1", "detour": "Proxy" },
+                { "tag": "ali", "type": "https", "server": "223.5.5.5" }
+              ],
+              "rules": [
+                { "clash_mode": "Proxy", "action": "route", "server": "dns-proxy" },
+                { "clash_mode": "Direct", "action": "route", "server": "dns-direct" }
+              ],
+              "final": "dns-proxy",
+              "optimistic": true,
+              "strategy": "prefer_ipv4"
+            },
+            "inbounds": [
+              { "type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 7080 },
+              {
+                "type": "ebpf",
+                "tag": "netproxy-in",
+                "network": ["tcp", "udp"],
+                "udp_timeout": "5m",
+                "tc_priority": 1,
+                "local": {
+                  "enabled": true,
+                  "data_plane": "socket_assign",
+                  "dns_mode": "respect_policy",
+                  "ipv6": true,
+                  "bypass_private_address": true
+                }
+              }
+            ],
+            "providers": [
+              {
+                "type": "local",
+                "tag": "sub-1",
+                "path": "/tmp/netproxy-check/local-provider.json"
+              }
+            ],
+            "outbounds": [
+              { "type": "selector", "tag": "Proxy", "outbounds": ["Auto", "block", "direct"], "use_all_providers": true, "default": "Auto", "interrupt_exist_connections": true },
+              { "type": "urltest", "tag": "Auto", "outbounds": ["block"], "use_all_providers": true },
+              { "type": "direct", "tag": "direct" },
+              { "type": "block", "tag": "block" }
+            ],
+            "route": {
+              "default_http_client": "s-download",
+              "default_domain_resolver": "dns-direct",
+              "rules": [
+                { "clash_mode": "Direct", "action": "route", "outbound": "direct" },
+                { "action": "sniff" },
+                { "type": "logical", "mode": "or", "rules": [{ "port": 53 }, { "protocol": "dns" }], "action": "hijack-dns" },
+                { "action": "resolve", "match_only": true },
+                { "ip_is_private": true, "outbound": "direct" }
+              ],
+              "find_process": true,
+              "auto_detect_interface": true,
+              "final": "Proxy"
+            }
+          }
+          EOF
+
+          ./sing-box-host check -c /tmp/netproxy-check/config-ebpf.json
+
+          python3 - <<'PY'
+          import json
+          with open("/tmp/netproxy-check/config-ebpf.json") as f:
+              cfg = json.load(f)
+          cfg["inbounds"] = [
+              cfg["inbounds"][0],
+              {
+                  "type": "tun",
+                  "tag": "netproxy-in",
+                  "interface_name": "netproxy",
+                  "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+                  "auto_route": True,
+                  "auto_redirect": True,
+                  "include_interface": ["lo"],
+                  "dns_mode": "hijack",
+              },
+          ]
+          with open("/tmp/netproxy-check/config-tun.json", "w") as f:
+              json.dump(cfg, f, indent=2)
+          PY
+          ./sing-box-host check -c /tmp/netproxy-check/config-tun.json
+
+      - name: Run unit tests
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          TAGS="${{ inputs.build_tags || env.DEFAULT_TAGS }}"
+          go test -tags "$TAGS" ./adapter/provider/... ./protocol/ebpf ./common/dialer ./daemon
+
+      - name: Setup Android NDK r30 (30.0.16248370)
+        run: |
+          set -euo pipefail
+          NDK_VERSION="30.0.16248370"
+          TOOLCHAIN="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          if [ ! -x "$TOOLCHAIN/aarch64-linux-android30-clang" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
+          fi
+          echo "CC=$TOOLCHAIN/aarch64-linux-android30-clang" >> "$GITHUB_ENV"
+          echo "CXX=$TOOLCHAIN/aarch64-linux-android30-clang++" >> "$GITHUB_ENV"
+
+      - name: Build Android arm64 sing-box
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: "1"
+          GOOS: android
+          GOARCH: arm64
+        run: |
+          set -euo pipefail
+          TAGS="${{ inputs.build_tags || env.DEFAULT_TAGS }}"
+          LDFLAGS_SHARED="$(cat release/LDFLAGS)"
+          mkdir -p dist
+          go build -v -trimpath -tags "$TAGS" \
+            -ldflags "-X 'github.com/sagernet/sing-box/constant.Version=1.15.0-beta.1-hiddify-netproxy' ${LDFLAGS_SHARED} -s -w -buildid=" \
+            -o dist/sing-box ./cmd/sing-box
+          file dist/sing-box | grep -q 'ARM aarch64'
+          go version -m dist/sing-box | head -n 40
+          sha256sum dist/sing-box > dist/sing-box.sha256
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netproxy-v8.8.0-hiddify-sing-box-android-arm64
+          path: dist/
