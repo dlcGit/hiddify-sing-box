@@ -298,16 +298,12 @@ func (s *URLTest) DialContext(ctx context.Context, network string, destination M
 	}
 	conn, err := outbound.DialContext(ctx, network, destination)
 	if err == nil {
-<<<<<<< HEAD
 		s.group.penaltyReset(outbound.Tag()) //H: proof of life
-		return s.group.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
-=======
 		return s.group.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsProviderConnectionFromContext(ctx)), nil
->>>>>>> 3691b6d (add outbound provider)
 	}
 	s.logger.ErrorContext(ctx, err)
 	if conn, ok := s.group.penaltyFailoverDial(ctx, network, destination, outbound, err); ok { //H: one more try through the best other member, before upstream's check: it moves the selection without closing live connections
-		return s.group.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil //H
+		return s.group.interruptGroup.NewConn(conn, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsProviderConnectionFromContext(ctx)), nil //H
 	} //H
 	if !E.IsClosedOrCanceled(err) {
 		s.group.history.DeleteURLTestHistory(RealTag(outbound, N.NetworkName(network)))
@@ -324,16 +320,12 @@ func (s *URLTest) ListenPacket(ctx context.Context, destination M.Socksaddr) (ne
 	}
 	conn, err := outbound.ListenPacket(ctx, destination)
 	if err == nil {
-<<<<<<< HEAD
 		s.group.penaltyReset(outbound.Tag()) //H: proof of life
-		return s.group.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil
-=======
 		return s.group.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsProviderConnectionFromContext(ctx)), nil
->>>>>>> 3691b6d (add outbound provider)
 	}
 	s.logger.ErrorContext(ctx, err)
 	if conn, ok := s.group.penaltyFailoverListen(ctx, destination, outbound, err); ok { //H: as DialContext
-		return s.group.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx)), nil //H
+		return s.group.interruptGroup.NewPacketConn(conn, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsProviderConnectionFromContext(ctx)), nil //H
 	} //H
 	if !E.IsClosedOrCanceled(err) {
 		s.group.history.DeleteURLTestHistory(RealTag(outbound, N.NetworkUDP))

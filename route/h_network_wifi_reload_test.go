@@ -13,6 +13,7 @@ import (
 	"github.com/sagernet/sing/common/json/badoption"
 
 	"github.com/stretchr/testify/require"
+	singlogger "github.com/sagernet/sing/common/logger"
 )
 
 type hTestWIFIMonitor struct {
@@ -33,7 +34,7 @@ func hWIFIMonitorFactory(t *testing.T, ssid string) (*[]*hTestWIFIMonitor, *atom
 	var monitors []*hTestWIFIMonitor
 	var created atomic.Int32
 	previous := hNewWIFIMonitor
-	hNewWIFIMonitor = func(func(adapter.WIFIState)) (settings.WIFIMonitor, error) {
+	hNewWIFIMonitor = func(_ singlogger.ContextLogger, _ func(adapter.WIFIState)) (settings.WIFIMonitor, error) {
 		created.Add(1)
 		monitor := &hTestWIFIMonitor{ssid: ssid}
 		monitors = append(monitors, monitor)

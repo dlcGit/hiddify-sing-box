@@ -108,14 +108,11 @@ func domainResolverServer(dialerOptions option.DialerOptions) string {
 }
 
 func appendDomainResolver(transports []string, rawOptions any) []string {
-	var domainResolver *option.DomainResolveOptions
-	domainResolverOptionsWrapper, isDomainResolverOptionsWrapper := rawOptions.(option.DomainResolverOptionsWrapper)
 	dialerOptionsWrapper, isDialerOptionsWrapper := rawOptions.(option.DialerOptionsWrapper)
-	if isDomainResolverOptionsWrapper {
-		domainResolver = domainResolverOptionsWrapper.TakeDomainResolverOptions()
-	} else if isDialerOptionsWrapper {
-		domainResolver = dialerOptionsWrapper.TakeDialerOptions().DomainResolver
+	if !isDialerOptionsWrapper {
+		return transports
 	}
+	domainResolver := dialerOptionsWrapper.TakeDialerOptions().DomainResolver
 	if domainResolver != nil && domainResolver.Server != "" {
 		transports = append(transports, domainResolver.Server)
 	}

@@ -29,7 +29,7 @@ func (r *NetworkManager) HReloadWIFIRules(ctx context.Context, routeRules []opti
 	r.needWIFIState = true
 	usePlatformMonitor := r.platformInterface != nil && r.platformInterface.UsePlatformWIFIMonitor()
 	if r.wifiMonitor == nil && !usePlatformMonitor {
-		wifiMonitor, err := hNewWIFIMonitor(r.onWIFIStateChanged)
+		wifiMonitor, err := hNewWIFIMonitor(r.logger, r.onWIFIStateChanged)
 		if err != nil {
 			if err != os.ErrInvalid {
 				r.logger.Warn(E.Cause(err, "create WIFI monitor"))

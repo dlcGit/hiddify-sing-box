@@ -35,17 +35,19 @@ func (g *Group) Add(closer io.Closer, isExternal bool) (remove func()) {
 	}
 }
 
-func (g *Group) NewConn(conn net.Conn, isExternal, isProvider bool) net.Conn {
+func (g *Group) NewConn(conn net.Conn, isExternal bool, isProvider ...bool) net.Conn {
 	g.access.Lock()
 	defer g.access.Unlock()
-	item := g.connections.PushBack(&groupConnItem{conn, isExternal, isProvider})
+	provider := len(isProvider) > 0 && isProvider[0]
+	item := g.connections.PushBack(&groupConnItem{conn, isExternal, provider})
 	return &Conn{Conn: conn, group: g, element: item}
 }
 
-func (g *Group) NewPacketConn(conn net.PacketConn, isExternal, isProvider bool) net.PacketConn {
+func (g *Group) NewPacketConn(conn net.PacketConn, isExternal bool, isProvider ...bool) net.PacketConn {
 	g.access.Lock()
 	defer g.access.Unlock()
-	item := g.connections.PushBack(&groupConnItem{conn, isExternal, isProvider})
+	provider := len(isProvider) > 0 && isProvider[0]
+	item := g.connections.PushBack(&groupConnItem{conn, isExternal, provider})
 	return newPacketConn(g, conn, item)
 }
 
