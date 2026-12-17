@@ -153,7 +153,6 @@ type ProviderHealthCheckOptions struct {
 
 type OverrideAnyTLSOptions struct {
 	ClientMetadata *string `json:"client_metadata,omitempty"`
-	DisableReuse   *bool   `json:"disable_reuse,omitempty"`
 }
 
 type _OverrideEndpointOptions struct {
@@ -203,7 +202,6 @@ type OverrideTLSOptions struct {
 	Enabled                    *bool                                `json:"enabled,omitempty"`
 	DisableSNI                 *bool                                `json:"disable_sni,omitempty"`
 	ServerName                 *string                              `json:"server_name,omitempty"`
-	CertificateServerName      *string                              `json:"certificate_server_name,omitempty"`
 	Insecure                   *bool                                `json:"insecure,omitempty"`
 	ALPN                       *badoption.Listable[string]          `json:"alpn,omitempty"`
 	MinVersion                 *string                              `json:"min_version,omitempty"`
@@ -217,7 +215,6 @@ type OverrideTLSOptions struct {
 	ClientCertificatePath      *string                              `json:"client_certificate_path,omitempty"`
 	ClientKey                  *badoption.Listable[string]          `json:"client_key,omitempty"`
 	ClientKeyPath              *string                              `json:"client_key_path,omitempty"`
-	CertificatePinSHA256       *string                              `json:"certificate_pin_sha256,omitempty"`
 	Fragment                   *bool                                `json:"fragment,omitempty"`
 	FragmentFallbackDelay      *badoption.Duration                  `json:"fragment_fallback_delay,omitempty"`
 	RecordFragment             *bool                                `json:"record_fragment,omitempty"`

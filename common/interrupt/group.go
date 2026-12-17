@@ -52,7 +52,7 @@ func (g *Group) NewPacketConn(conn net.PacketConn, isExternal, isProvider bool) 
 func (g *Group) NewSingPacketConn(conn N.PacketConn, isExternal bool) N.PacketConn {
 	g.access.Lock()
 	defer g.access.Unlock()
-	item := g.connections.PushBack(&groupConnItem{conn, isExternal})
+	item := g.connections.PushBack(&groupConnItem{conn: conn, isExternal: isExternal})
 	return &SingPacketConn{PacketConn: conn, group: g, element: item}
 }
 

@@ -178,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           TAGS="${{ inputs.build_tags || env.DEFAULT_TAGS }}"
-          go test -tags "$TAGS" ./adapter/provider/... ./protocol/ebpf ./common/dialer ./daemon
+          go test -tags "$TAGS" ./adapter/provider/... ./provider/... ./protocol/ebpf ./common/dialer ./daemon
 
       - name: Setup Android NDK r30 (30.0.16248370)
         run: |

@@ -536,7 +536,6 @@ type AnyTLSOption struct {
 	IdleSessionCheckInterval int    `yaml:"idle-session-check-interval,omitempty"`
 	IdleSessionTimeout       int    `yaml:"idle-session-timeout,omitempty"`
 	MinIdleSession           int    `yaml:"min-idle-session,omitempty"`
-	DisableReuse             bool   `yaml:"disable-reuse,omitempty"`
 }
 
 func (a *AnyTLSOption) Build() any {
@@ -549,7 +548,6 @@ func (a *AnyTLSOption) Build() any {
 		IdleSessionCheckInterval:    badoption.Duration(a.IdleSessionCheckInterval),
 		IdleSessionTimeout:          badoption.Duration(a.IdleSessionTimeout),
 		MinIdleSession:              a.MinIdleSession,
-		DisableReuse:                a.DisableReuse,
 	}
 }
 
@@ -806,10 +804,9 @@ func (t *TLSOptions) Build() *option.OutboundTLSOptions {
 	}
 	return &option.OutboundTLSOptions{
 		Enabled:              t.TLS,
-		ServerName:           t.SNI,
-		Insecure:             t.SkipCertVerify,
-		CertificatePinSHA256: t.Fingerprint,
-		ALPN:                 t.ALPN,
+		ServerName:      t.SNI,
+		Insecure:        t.SkipCertVerify,
+		ALPN:            t.ALPN,
 		UTLS:                 clashClientFingerprint(t.ClientFingerprint),
 		Certificate:          trimStringArray(strings.Split(t.CustomCAString, "\n")),
 		CertificatePath:      t.CustomCA,

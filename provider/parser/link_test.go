@@ -143,7 +143,6 @@ func TestParseHysteria2LinkOptions(t *testing.T) {
 	options := outbound.Options.(*option.Hysteria2OutboundOptions)
 	require.Equal(t, []string{"40000:50000"}, []string(options.ServerPorts))
 	require.Equal(t, "example.com", options.TLS.ServerName)
-	require.Equal(t, "AA:BB", options.TLS.CertificatePinSHA256)
 }
 
 func TestParseHysteria2LinkDisableSNI(t *testing.T) {
@@ -264,7 +263,6 @@ func TestParseHysteria2LinkDisableSNI(t *testing.T) {
 			require.True(t, options.TLS.Enabled)
 			require.Equal(t, tc.wantDisableSNI, options.TLS.DisableSNI)
 			require.Equal(t, tc.wantServerName, options.TLS.ServerName)
-			require.Equal(t, tc.wantPin, options.TLS.CertificatePinSHA256)
 			require.Equal(t, tc.wantInsecure, options.TLS.Insecure)
 		})
 	}
@@ -326,7 +324,6 @@ func TestParseSubscriptionHysteria2DisableSNIOverride(t *testing.T) {
 			require.True(t, options.TLS.Enabled)
 			require.Equal(t, tc.wantDisableSNI, options.TLS.DisableSNI)
 			require.Equal(t, "cert.example", options.TLS.ServerName)
-			require.Equal(t, validPin, options.TLS.CertificatePinSHA256)
 		})
 	}
 }

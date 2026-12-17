@@ -97,10 +97,7 @@ func overrideOutbounds(outbounds []option.Outbound, overrideDialerOptions *optio
 			options.OutboundTLSOptionsContainer.TLS = overrideTLSOption(options.OutboundTLSOptionsContainer.TLS, overrideTLSOptions)
 			if overrideAnyTLSOptions != nil {
 				if overrideAnyTLSOptions.ClientMetadata != nil {
-					options.ClientMetadata = overrideAnyTLSOptions.ClientMetadata
-				}
-				if overrideAnyTLSOptions.DisableReuse != nil {
-					options.DisableReuse = *overrideAnyTLSOptions.DisableReuse
+					options.ClientMetadata = *overrideAnyTLSOptions.ClientMetadata
 				}
 			}
 			outbound.Options = options
@@ -297,14 +294,8 @@ func overrideTLSOption(options *option.OutboundTLSOptions, overrideTLSOptions *o
 	if overrideTLSOptions.ServerName != nil {
 		options.ServerName = *overrideTLSOptions.ServerName
 	}
-	if overrideTLSOptions.CertificateServerName != nil {
-		options.CertificateServerName = *overrideTLSOptions.CertificateServerName
-	}
 	if overrideTLSOptions.Insecure != nil {
 		options.Insecure = *overrideTLSOptions.Insecure
-	}
-	if overrideTLSOptions.CertificatePinSHA256 != nil {
-		options.CertificatePinSHA256 = *overrideTLSOptions.CertificatePinSHA256
 	}
 	if overrideTLSOptions.KernelTx != nil {
 		options.KernelTx = *overrideTLSOptions.KernelTx

@@ -2,18 +2,15 @@ package parser
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter/endpoint"
 	"github.com/sagernet/sing-box/adapter/outbound"
-	"github.com/sagernet/sing-box/common/tls"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/json/badoption"
-	"github.com/sagernet/sing/common/logger"
 	"github.com/sagernet/sing/service"
 
 	"github.com/stretchr/testify/require"
@@ -22,40 +19,32 @@ import (
 func TestOverrideAnyTLSOptions(t *testing.T) {
 	testCases := []struct {
 		name                   string
-		clientMetadata         *string
-		disableReuse           bool
+		clientMetadata         string
 		override               *option.OverrideAnyTLSOptions
-		expectedClientMetadata *string
-		expectedDisableReuse   bool
+		expectedClientMetadata string
 	}{
 		{
 			name: "preserve unset",
 		},
 		{
 			name:                   "preserve value",
-			clientMetadata:         common.Ptr("original-client/1.0"),
-			disableReuse:           true,
-			expectedClientMetadata: common.Ptr("original-client/1.0"),
-			expectedDisableReuse:   true,
+			clientMetadata:         "original-client/1.0",
+			expectedClientMetadata: "original-client/1.0",
 		},
 		{
 			name:           "clear",
-			clientMetadata: common.Ptr("original-client/1.0"),
-			disableReuse:   true,
+			clientMetadata: "original-client/1.0",
 			override: &option.OverrideAnyTLSOptions{
 				ClientMetadata: common.Ptr(""),
-				DisableReuse:   common.Ptr(false),
 			},
-			expectedClientMetadata: common.Ptr(""),
+			expectedClientMetadata: "",
 		},
 		{
 			name: "replace",
 			override: &option.OverrideAnyTLSOptions{
 				ClientMetadata: common.Ptr("custom-client/1.0"),
-				DisableReuse:   common.Ptr(true),
 			},
-			expectedClientMetadata: common.Ptr("custom-client/1.0"),
-			expectedDisableReuse:   true,
+			expectedClientMetadata: "custom-client/1.0",
 		},
 	}
 	for _, testCase := range testCases {
@@ -64,55 +53,15 @@ func TestOverrideAnyTLSOptions(t *testing.T) {
 				Type: C.TypeAnyTLS,
 				Options: &option.AnyTLSOutboundOptions{
 					ClientMetadata: testCase.clientMetadata,
-					DisableReuse:   testCase.disableReuse,
 				},
 			}}, nil, nil, testCase.override, nil, "")
 			options := outbounds[0].Options.(*option.AnyTLSOutboundOptions)
 			require.Equal(t, testCase.expectedClientMetadata, options.ClientMetadata)
-			require.Equal(t, testCase.expectedDisableReuse, options.DisableReuse)
 		})
 	}
 }
 
-func TestOverrideTLSOptionCertificatePinAndConflicts(t *testing.T) {
-	pin := strings.Repeat("ab", 32)
-	outbounds := overrideOutbounds([]option.Outbound{{
-		Type: C.TypeTrojan,
-		Options: &option.TrojanOutboundOptions{
-			OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
-				TLS: &option.OutboundTLSOptions{
-					Enabled:    true,
-					ServerName: "example.com",
-					Insecure:   true,
-				},
-			},
-		},
-	}}, nil, &option.OverrideTLSOptions{
-		CertificatePinSHA256: common.Ptr(pin),
-	}, nil, nil, "")
-	tlsOpts := outbounds[0].Options.(*option.TrojanOutboundOptions).TLS
-	require.Equal(t, pin, tlsOpts.CertificatePinSHA256)
-	_, err := tls.NewClient(context.Background(), logger.NOP(), "example.com", *tlsOpts)
-	require.NoError(t, err)
-
-	// Overriding pin onto a node that already specifies certificate triggers TLS conflict validation.
-	conflictOutbounds := overrideOutbounds([]option.Outbound{{
-		Type: C.TypeTrojan,
-		Options: &option.TrojanOutboundOptions{
-			OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
-				TLS: &option.OutboundTLSOptions{
-					Enabled:     true,
-					ServerName:  "example.com",
-					Certificate: []string{"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"},
-				},
-			},
-		},
-	}}, nil, &option.OverrideTLSOptions{
-		CertificatePinSHA256: common.Ptr(pin),
-	}, nil, nil, "")
-	_, err = tls.NewClient(context.Background(), logger.NOP(), "example.com", *conflictOutbounds[0].Options.(*option.TrojanOutboundOptions).TLS)
-	require.ErrorContains(t, err, "conflict")
-
+func TestOverrideTLSOptionDisable(t *testing.T) {
 	// Disabling TLS via override clears TLS options cleanly.
 	disabled := overrideTLSOption(&option.OutboundTLSOptions{Enabled: true, ServerName: "example.com"}, &option.OverrideTLSOptions{
 		Enabled: common.Ptr(false),
@@ -159,9 +108,8 @@ func TestParseBoxSubscriptionMalformedInputDoesNotPanic(t *testing.T) {
 	}
 }
 
-func TestOverrideOutboundsAppliesTLSPinToNaive(t *testing.T) {
+func TestOverrideOutboundsAppliesTLSServerNameToNaive(t *testing.T) {
 	t.Parallel()
-	const pin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	outbounds := []option.Outbound{
 		{
 			Type: C.TypeNaive,
@@ -180,15 +128,14 @@ func TestOverrideOutboundsAppliesTLSPinToNaive(t *testing.T) {
 			},
 		},
 	}
-	pinVal := pin
 	overridden := overrideOutbounds(outbounds, nil, &option.OverrideTLSOptions{
-		CertificatePinSHA256: &pinVal,
+		ServerName: common.Ptr("override.example.com"),
 	}, nil, []string{"naive-node"}, "sub")
 	require.Len(t, overridden, 1)
 	naiveOpts, ok := overridden[0].Options.(*option.NaiveOutboundOptions)
 	require.True(t, ok)
 	require.NotNil(t, naiveOpts.TLS)
-	require.Equal(t, pin, naiveOpts.TLS.CertificatePinSHA256)
+	require.Equal(t, "override.example.com", naiveOpts.TLS.ServerName)
 }
 
 func TestOverrideEndpoints(t *testing.T) {
@@ -418,10 +365,9 @@ func TestParseSubscriptionEndpointsIgnoreOverrideTLS(t *testing.T) {
 		payload,
 		&option.OverrideDialerOptions{BindInterface: common.Ptr("en0")},
 		&option.OverrideTLSOptions{
-			Enabled:              common.Ptr(false),
-			ServerName:           common.Ptr("override.example.com"),
-			Insecure:             common.Ptr(true),
-			CertificatePinSHA256: common.Ptr(strings.Repeat("ab", 32)),
+			Enabled:    common.Ptr(false),
+			ServerName: common.Ptr("override.example.com"),
+			Insecure:   common.Ptr(true),
 		},
 		nil,
 		&option.OverrideEndpointOptions{OnDemand: common.Ptr(true)},
